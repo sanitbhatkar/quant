@@ -11,7 +11,7 @@ It's one small Node.js app with no dependencies. Your watchlists, drawings, aler
 **By hand.**
 
 1. Install Node.js 18 or newer from [nodejs.org](https://nodejs.org) (the LTS version is fine).
-2. Download the code from GitHub and unzip it. The source is at https://github.com/sanit-prashant-bhatkar/quant-terminal. To verify the file, run `shasum -a 256 quant-terminal.zip` and compare it with the published hash.
+2. Download the code from GitHub and unzip it. The source is at https://github.com/sanitbhatkar/quant.
 3. In that folder, run:
 
 ```bash
