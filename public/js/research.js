@@ -180,8 +180,9 @@ export async function renderFinancials(el, app, opts = {}) {
   const freq = opts.freq || "annual",
     tab = opts.tab || "income";
   const crypto = ["BINANCE", "COINBASE", "KRAKEN", "BYBIT", "BLOFIN"].includes(exchange(sym));
-  if (exchange(sym) !== "US" && !crypto) {
-    el.innerHTML = `<div class="pad hint-text">Financials are for US-listed stocks and crypto. Open a stock (AAPL, NVDA, JPM…) for its income statement, balance sheet, cash flow and key stats, or a coin (BTCUSDT, SOLUSDT…) for its market cap, supply and all-time high.</div>`;
+  const nse = sym?.endsWith?.(".NS") === true;
+  if (exchange(sym) !== "US" && !crypto && !nse) {
+    el.innerHTML = `<div class="pad hint-text">Financials are for US-listed stocks, crypto, and NSE stocks. Open a US stock (AAPL, NVDA, JPM…) for its income statement, balance sheet, cash flow and key stats, a coin (BTCUSDT, SOLUSDT…) for its market cap and supply, or an NSE stock (RELIANCE.NS, INFY.NS…) for its key price stats.</div>`;
     return;
   }
   el.innerHTML = '<div class="pad hint-text">Loading financials…</div>';
@@ -198,6 +199,14 @@ export async function renderFinancials(el, app, opts = {}) {
   if (f.kind === "crypto") {
     el.innerHTML = `<div class="pad">
       <h4 style="margin-top:0">${esc(f.coin)} key stats</h4>
+      <div class="fin-stats">${f.stats.map((x) => `<div><span class="muted">${esc(x.label)}</span><b>${esc(x.value)}</b></div>`).join("")}</div>
+      <p class="hint-text">${esc(f.note)} Source: ${esc(f.source)}.</p>
+    </div>`;
+    return;
+  }
+  if (f.kind === "nse") {
+    el.innerHTML = `<div class="pad">
+      <h4 style="margin-top:0">${esc(ticker(sym))} key stats</h4>
       <div class="fin-stats">${f.stats.map((x) => `<div><span class="muted">${esc(x.label)}</span><b>${esc(x.value)}</b></div>`).join("")}</div>
       <p class="hint-text">${esc(f.note)} Source: ${esc(f.source)}.</p>
     </div>`;
