@@ -1105,7 +1105,12 @@ export function initPanels(app) {
               .filter((r) => r.marketCap > 0)
               .sort((a, b) => b.marketCap - a.marketCap)
               .slice(0, 200)
-          : rows.sort((a, b) => b.volume - a.volume).slice(0, 100);
+          : hm.universe === "crypto"
+            ? rows.sort((a, b) => b.volume - a.volume).slice(0, 100)
+            : rows
+                .filter((r) => r.price > 0)
+                .sort((a, b) => b.volume * b.price - a.volume * a.price)
+                .slice(0, 200);
       drawHeatmap();
     } catch (e) {
       app.toast(e.message, "err");
@@ -1184,7 +1189,7 @@ export function initPanels(app) {
         1,
         hm.size === "volume"
           ? r.volume * (hm.universe === "us" ? r.price : 1)
-          : r.marketCap || r.volume,
+          : r.marketCap || r.volume * r.price,
       );
     let tiles = [];
     if (hm.universe === "us") {
