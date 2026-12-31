@@ -44,7 +44,7 @@ There's no `npm install` step. Next time, double-click `start.command` (Mac), `s
 | Heatmap | The 200 largest US companies by sector, or the 100 most traded crypto pairs |
 | Paper trading | Market, limit and stop orders, bracket stop and target, positions and P&L |
 | Calendars | Economic events by impact, plus US earnings and dividends for the next five trading days |
-| News and financials | Headlines for crypto and US stocks; income statement, balance sheet, cash flow, ratios and key stats for US companies; market cap, supply, volume and all-time high for coins |
+| News and financials | Headlines for crypto, US stocks and Indian stocks (NSE); income statement, balance sheet, cash flow, ratios and key stats for US companies; market cap, supply, volume and all-time high for coins |
 | Seasonals | Each year's path from 1 January, the average year, and a monthly returns table |
 | Also | Compare symbols, log scale, chart image download, CSV export of bars and indicator values in your own format (columns, separator, date pattern, decimals), light and dark themes |
 
