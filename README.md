@@ -24,6 +24,18 @@ npm start
 
 There's no `npm install` step. Next time, double-click `start.command` (Mac), `start.bat` (Windows) or run `./start.sh` (Linux). Always open it this way, at the localhost address it opens: double-clicking `public/index.html` shows the page with no chart and buttons that do nothing.
 
+### PyneCore strategies (optional)
+
+The strategy tester includes 449 compiled Pine Script strategies from PyneCore. They require a Python environment and about 250 MB of disk space. Without them, the app works normally with its built-in rule builder.
+
+To add PyneCore strategies:
+
+```bash
+node scripts/setup-pynecore.js
+```
+
+This clones the PyneCore repository and builds a local Python virtual environment. It needs `git` and either `uv` (preferred) or `python3` with `pip` on your PATH. After it finishes, restart the app and the strategies will appear in the tester's dropdown.
+
 ## What's in it
 
 | You get | Notes |
@@ -165,6 +177,8 @@ cd examples/rust && cargo run --release
 | `npm test` | Offline tests (indicators, backtester, server) |
 | `npm run smoke` | Start the server and check it serves live data |
 | `npm run compare -- BTCUSDT 1D 2026-10-10` | Print indicator values for one bar, to check against another charting tool |
+| `node scripts/setup-pynecore.js` | Clone and set up PyneCore Python environment for 449 extra strategies |
+| `node scripts/setup.js --watchlist "..."` | Personalise watchlist, default symbol, timeframe and theme |
 
 `PORT=4000 npm start` picks a port. `HOST=0.0.0.0 npm start` lets a phone on your home network open it (only do that on a network you trust).
 

@@ -18,7 +18,14 @@
     "check": "node scripts/check.js",
     "launch": "node scripts/launch.js",
     "stop": "node scripts/stop.js",
-    "setup": "node scripts/setup.js"
+    "setup": "node scripts/setup.js",
+    "setup:pynecore": "node scripts/setup-pynecore.js"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "puppeteer": "^26.3.0"
+  },
+  "allowScripts": {
+    "puppeteer@26.3.0": true
+  }
 }
