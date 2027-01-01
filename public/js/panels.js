@@ -29,6 +29,10 @@ const LW = window.LightweightCharts;
 const css = (n) =>
   getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
+// PyneCore: cached strategy list and currently selected PyneCore strategy file
+let pynecoreStrategies = [];
+let selectedPyneCoreFile = null;
+
 
 // ---------- operand picker (shared by tester, alerts, screener scans) ----------
 const PRICE = [
@@ -214,6 +218,19 @@ export function initPanels(app) {
   makeResizable(bottomEl, bottomEl.parentElement, { axis: "y", key: "qt-bottom-height", limits: LIMITS.bottom, onResize: redraw });
   makeResizable($(".side"), $(".main"), { axis: "x", key: "qt-side-width", limits: LIMITS.side });
 
+  // Load PyneCore strategies in the background on first init
+  if (!pynecoreStrategies.length) {
+    api.pynecoreStrategies()
+      .then((data) => {
+        pynecoreStrategies = data.strategies || [];
+        // Re-render tester if it's visible so the dropdown updates
+        if (bottomTab === "tester" && !bottomEl.classList.contains("collapsed")) {
+          renderTester();
+        }
+      })
+      .catch(() => { /* PyneCore bridge not available, dropdown will be empty */ });
+  }
+
   // ---------- tabs ----------
   $("#sideTabs").onclick = (e) => {
     const t = e.target.dataset.tab;
@@ -259,16 +276,22 @@ export function initPanels(app) {
       news: () => renderNews(side, app),
     })[sideTab]();
   const renderBottom = () => {
-    if (!bottomEl.classList.contains("collapsed"))
-      ({
-        tester: renderTester,
-        screener: renderScreener,
-        heatmap: renderHeatmap,
-        seasonals: () => renderSeasonals(bottom, app),
-        financials: () => renderFinancials(bottom, app),
-        paper: renderPaper,
-        editor: renderEditor,
-      })[bottomTab]();
+    if (!bottomEl.classList.contains("collapsed")) {
+      try {
+        ({
+          tester: renderTester,
+          screener: renderScreener,
+          heatmap: renderHeatmap,
+          seasonals: () => renderSeasonals(bottom, app),
+          financials: () => renderFinancials(bottom, app),
+          paper: renderPaper,
+          editor: renderEditor,
+        })[bottomTab]();
+      } catch (e) {
+        console.error(`[renderBottom] ${bottomTab} crashed:`, e);
+        bottom.innerHTML = `<div class="pad" style="color:var(--text-error)">The ${bottomTab} panel failed to render: ${esc(e.message)}. Check the console for details.</div>`;
+      }
+    }
   };
 
   // ======================= WATCHLIST =======================
@@ -630,6 +653,23 @@ export function initPanels(app) {
       intrabar: "worst",
     },
   };
+
+  // Build a simple equity curve from trades (fallback when PyneCore doesn't return one)
+  function buildSimpleEquity(bars, trades, stats) {
+    if (!bars.length) return [];
+    const capital = stats.initialCapital ?? 10000;
+    const tradeMap = new Map();
+    for (const t of trades) {
+      tradeMap.set(t.exitTime, t.pnl);
+    }
+    return bars.map((b) => {
+      let value = capital;
+      for (const [t, pnl] of tradeMap) {
+        if (t <= b.time) value += pnl;
+      }
+      return { time: b.time, value };
+    });
+  }
   // Imported strategies are text from anywhere: settings come back as plain numbers or a known option.
   const cleanSetting = (k, v) =>
     k === "intrabar" ? (["worst", "ohlc", "magnifier"].includes(v) ? v : "worst") : Number(v) || 0;
@@ -667,10 +707,11 @@ export function initPanels(app) {
 
   function renderTester() {
     const group = (k, title) =>
-      `<h4>${title}</h4><div class="rules" data-g="${k}">${(tState.groups[k] || []).map(ruleHtml).join("")}</div><button class="btn small" data-add="${k}">+ Condition</button>`;
+      `<h4>${title}</h4><div class="rules" data-g="${k}">${((tState.groups && tState.groups[k]) || []).map(ruleHtml).join("")}</div><button class="btn small" data-add="${k}">+ Condition</button>`;
     const num = (k, label, step = "any") =>
       `<label class="field">${label}<input data-s="${k}" type="number" step="${step}" value="${esc(tState.settings[k])}"></label>`;
     const saved = Object.keys(app.state.strategies || {});
+    const pyOpts = pynecoreStrategies.map((s) => `<option value="py:${esc(s.file)}">${esc(s.name)}</option>`).join("");
     bottom.innerHTML = `<div class="tester"><div class="left">
       <div class="row-flex"><select class="in" id="tPreset"><option value="">Load a strategy…</option><optgroup label="Examples">${Object.keys(
         EXAMPLE_STRATEGIES,
@@ -678,9 +719,9 @@ export function initPanels(app) {
         .map((n) => `<option value="ex:${esc(n)}">${esc(n)}</option>`)
         .join(
           "",
-        )}</optgroup>${saved.length ? `<optgroup label="Saved">${saved.map((n) => `<option value="sv:${esc(n)}">${esc(n)}</option>`).join("")}</optgroup>` : ""}</select><button class="btn primary" id="tRun">Run on chart</button></div>
-      <p class="hint-text">Entry conditions must all be true. Exits can need all of theirs or just one. Leave a section empty to skip it. Signals use the bar's close and fill at the next bar's open.</p>
-      ${group("entryLong", "Buy (enter long) when")}${group("exitLong", "Sell (exit long) when")}${group("entryShort", "Enter short when")}${group("exitShort", "Exit short when")}
+        )}</optgroup>${saved.length ? `<optgroup label="Saved">${saved.map((n) => `<option value="sv:${esc(n)}">${esc(n)}</option>`).join("")}</optgroup>` : ""}${pyOpts ? `<optgroup label="PyneCore (${pynecoreStrategies.length})">${pyOpts}</optgroup>` : ""}</select><button class="btn primary" id="tRun">Run on chart</button></div>
+      ${selectedPyneCoreFile ? `<p class="hint-text"><b>PyneCore strategy</b>: ${esc(pynecoreStrategies.find(s => s.file === selectedPyneCoreFile)?.name ?? selectedPyneCoreFile)}. This is a compiled Python strategy — the rules editor is not available. Press <b>Run on chart</b> to backtest it on the active chart's symbol and timeframe.</p>` : `<p class="hint-text">Entry conditions must all be true. Exits can need all of theirs or just one. Leave a section empty to skip it. Signals use the bar's close and fill at the next bar's open.</p>
+       ${group("entryLong", "Buy (enter long) when")}${group("exitLong", "Sell (exit long) when")}${group("entryShort", "Enter short when")}${group("exitShort", "Exit short when")}
       <h4>Exits</h4><div class="row-flex"><label class="field">Exit when<select class="in" data-s="exitMatch"><option value="all"${tState.settings.exitMatch === "any" ? "" : " selected"}>all exit conditions are true</option><option value="any"${tState.settings.exitMatch === "any" ? " selected" : ""}>any one exit condition is true</option></select></label>${num("maxBarsInTrade", "Exit after this many bars (0 = off)", 1)}</div>
       <h4>Risk</h4><div class="row-flex">${num("stopLossPct", "Stop loss %")}${num("takeProfitPct", "Take profit %")}${num("trailingStopPct", "Trailing stop %")}</div>
       <h4>Money</h4><div class="row-flex">${num("initialCapital", "Starting capital")}${num("positionPct", "Position size %")}${num("feePct", "Fee % per side")}${num("slippagePct", "Slippage % per side")}${num("spreadPct", "Spread % (bid to ask)")}<button class="btn small" id="tSpread" title="Read the live bid and ask (crypto)">Live spread</button></div>
@@ -693,10 +734,14 @@ export function initPanels(app) {
         .join("")}</select></label></div>
       <h4>Your own data</h4><div class="row-flex"><button class="btn small" id="tImpBars">Import bars (CSV)</button><button class="btn small" id="tImpSig">Import signal (CSV)</button><input type="file" id="tImpFile" accept=".csv,.txt,text/csv" hidden></div>
       <p class="hint-text">Bars: time, open, high, low, close and volume, one symbol per file (an Alpaca export works as it is). They chart as CSV:NAME on their own timeframe and longer. Signal: time and position, 1 long, 0 flat, -1 short, from that bar's close. It loads here as rules, so Run on chart and the quant checks test your strategy as written.</p>
-      <div class="row-flex" style="margin-top:12px"><button class="btn" id="tSave">Save strategy</button><button class="btn" id="tJson">Edit as JSON</button></div>
+      <div class="row-flex" style="margin-top:12px"><button class="btn" id="tSave">Save strategy</button><button class="btn" id="tJson">Edit as JSON</button></div>`}
     </div><div class="right" id="tOut"><div class="hint-text">Pick or build a strategy, then press <b>Run on chart</b>. It runs on the active chart's symbol and timeframe.</div></div></div>`;
-    for (const k of ["entryLong", "exitLong", "entryShort", "exitShort"])
-      bindRules(bottom.querySelector(`[data-g="${k}"]`));
+    if (!selectedPyneCoreFile) {
+      for (const k of ["entryLong", "exitLong", "entryShort", "exitShort"]) {
+        const el = bottom.querySelector(`[data-g="${k}"]`);
+        if (el) bindRules(el);
+      }
+    }
     bottom.querySelectorAll("[data-add]").forEach((b) => {
       b.onclick = () => {
         bottom
@@ -707,6 +752,16 @@ export function initPanels(app) {
     $("#tPreset").onchange = (e) => {
       const v = e.target.value;
       if (!v) return;
+      selectedPyneCoreFile = null;
+      if (v.startsWith("py:")) {
+        // PyneCore strategy: store the file name, disable rule editor visually
+        selectedPyneCoreFile = v.slice(3);
+        tState.name = selectedPyneCoreFile;
+        // Clear the rule editor since PyneCore strategies are black-box
+        tState.groups = { entryLong: [], exitLong: [], entryShort: [], exitShort: [] };
+        renderTester();
+        return;
+      }
       const s = v.startsWith("ex:")
         ? EXAMPLE_STRATEGIES[v.slice(3)]
         : app.state.strategies[v.slice(3)];
@@ -814,8 +869,79 @@ export function initPanels(app) {
 
   async function runTester() {
     const p = app.active;
+
     if (!p?.bars.length)
       return app.toast("The active chart has no data yet.", "err");
+
+    // PyneCore strategy: call the bridge API instead of native backtester
+    if (selectedPyneCoreFile) {
+      try {
+        app.toast(`Running PyneCore strategy on ${ticker(p.cfg.symbol)} ${p.cfg.tf}…`);
+        const r = await api.pynecoreRun({
+          strategy: selectedPyneCoreFile,
+          symbol: p.cfg.symbol,
+          tf: p.cfg.tf,
+          limit: p.bars.length,
+        });
+        // Normalize stats fields for the UI
+        const stats = r.stats || {};
+        const normalizedStats = {
+          netProfit: stats.netProfit ?? 0,
+          netProfitPct: stats.netProfitPct ?? null,
+          totalTrades: stats.totalTrades ?? r.trades?.length ?? 0,
+          winRatePct: stats.winRatePct ?? null,
+          maxDrawdownPct: stats.maxDrawdownPct ?? null,
+          profitFactor: stats.profitFactor ?? null,
+          sharpe: stats.sharpe ?? null,
+          sortino: stats.sortino ?? null,
+          avgTradePct: stats.avgTradePct ?? null,
+          exposurePct: stats.exposurePct ?? null,
+          buyHoldPct: stats.buyHoldPct ?? null,
+          feesAndSlippage: stats.fills ?? "PyneCore",
+          fills: stats.fills ?? "PyneCore",
+          source: "pynecore",
+        };
+        const bars = p.bars || [];
+        if (!normalizedStats.buyHoldPct && bars.length >= 2) {
+          const firstClose = bars[0].close;
+          const lastClose = bars.at(-1).close;
+          normalizedStats.buyHoldPct = ((lastClose - firstClose) / firstClose) * 100;
+        }
+        const equity = r.equity || buildSimpleEquity(bars, r.trades || [], normalizedStats);
+        const trades = r.trades || [];
+        lastResult = {
+          stats: normalizedStats,
+          trades,
+          equity,
+          symbol: p.cfg.symbol,
+          tf: p.cfg.tf,
+          bars,
+          strat: { initialCapital: 10000 },
+        };
+        p.extraMarkers = trades.flatMap((t) => [
+          {
+            time: t.entryTime,
+            position: t.side === "long" ? "belowBar" : "aboveBar",
+            shape: t.side === "long" ? "arrowUp" : "arrowDown",
+            color: t.side === "long" ? "#2962ff" : "#ff6d00",
+            text: t.side === "long" ? "Buy" : "Short",
+          },
+          {
+            time: t.exitTime,
+            position: t.side === "long" ? "aboveBar" : "belowBar",
+            shape: "circle",
+            color: t.pnl >= 0 ? "#089981" : "#f23645",
+            text: `${t.pnlPct >= 0 ? "+" : ""}${t.pnlPct != null ? t.pnlPct.toFixed(1) : "0"}%`,
+          },
+        ]);
+        p.render(false);
+        showResult(lastResult);
+      } catch (e) {
+        app.toast(`PyneCore error: ${e?.message ?? String(e)}`, "err");
+      }
+      return;
+    }
+
     let strat;
     try {
       strat = readTester();
@@ -870,8 +996,10 @@ export function initPanels(app) {
     const stat = (k, v, cls = "") =>
       `<div class="stat"><div class="k">${k}</div><div class="v ${cls}">${v ?? "—"}</div></div>`;
     const pc = (v) => (v == null ? "—" : `${v >= 0 ? "+" : ""}${v}%`);
+    const netProfitPctCls = s.netProfitPct == null ? "" : (s.netProfitPct >= 0 ? "up" : "down");
+    const buyHoldPctCls = s.buyHoldPct == null ? "" : (s.buyHoldPct >= 0 ? "up" : "down");
     out.innerHTML = `<div class="row-flex"><b>${esc(ticker(r.symbol))} ${esc(r.tf)}</b><span class="hint-text">${r.bars.length} bars · ${new Date(r.bars[0].time * 1000).toLocaleDateString()} to ${new Date(r.bars.at(-1).time * 1000).toLocaleDateString()} · ${esc(s.feesAndSlippage)} · ${esc(s.fills)}</span><span class="spacer"></span><button class="btn small" id="tCsv">Export trades (CSV)</button><button class="btn small" id="tClear">Clear chart marks</button></div>
-      <div class="stats">${stat("Net profit", pc(s.netProfitPct), s.netProfitPct >= 0 ? "up" : "down")}${stat("Buy and hold", pc(s.buyHoldPct), s.buyHoldPct >= 0 ? "up" : "down")}${stat("Max drawdown", s.maxDrawdownPct == null ? "—" : `-${s.maxDrawdownPct}%`, "down")}${stat("Trades", s.totalTrades)}${stat("Win rate", s.winRatePct == null ? "—" : `${s.winRatePct}%`)}${stat("Profit factor", s.profitFactor)}${stat("Sharpe", s.sharpe)}${stat("Sortino", s.sortino)}${stat("Avg trade", pc(s.avgTradePct))}${stat("Time in market", s.exposurePct == null ? "—" : `${s.exposurePct}%`)}</div>
+      <div class="stats">${stat("Net profit", pc(s.netProfitPct), netProfitPctCls)}${stat("Buy and hold", pc(s.buyHoldPct), buyHoldPctCls)}${stat("Max drawdown", s.maxDrawdownPct == null ? "—" : `-${s.maxDrawdownPct}%`, "down")}${stat("Trades", s.totalTrades)}${stat("Win rate", s.winRatePct == null ? "—" : `${s.winRatePct}%`)}${stat("Profit factor", s.profitFactor)}${stat("Sharpe", s.sharpe)}${stat("Sortino", s.sortino)}${stat("Avg trade", pc(s.avgTradePct))}${stat("Time in market", s.exposurePct == null ? "—" : `${s.exposurePct}%`)}</div>
       <div class="equity" id="tEq"></div>
       <div id="tQuant"></div>
       <table class="t"><thead><tr><th>Side</th><th>Entry</th><th>Exit</th><th>Entry price</th><th>Exit price</th><th>P&amp;L %</th><th>Bars</th><th class="l">Exit reason</th></tr></thead><tbody>${r.trades
@@ -879,8 +1007,11 @@ export function initPanels(app) {
         .reverse()
         .slice(0, 300)
         .map(
-          (t) =>
-            `<tr data-t="${t.entryTime}"><td>${t.side}</td><td>${new Date(t.entryTime * 1000).toLocaleString()}</td><td>${new Date(t.exitTime * 1000).toLocaleString()}</td><td>${fmtPrice(t.entryPrice)}</td><td>${fmtPrice(t.exitPrice)}</td><td class="${t.pnl >= 0 ? "up" : "down"}">${t.pnlPct.toFixed(2)}%</td><td>${t.bars}</td><td class="l">${esc(t.exitReason)}</td></tr>`,
+          (t) => {
+            const pnlVal = t.pnl ?? 0;
+            const pnlPctVal = t.pnlPct ?? 0;
+            return `<tr data-t="${t.entryTime}"><td>${t.side}</td><td>${new Date(t.entryTime * 1000).toLocaleString()}</td><td>${new Date(t.exitTime * 1000).toLocaleString()}</td><td>${fmtPrice(t.entryPrice)}</td><td>${fmtPrice(t.exitPrice)}</td><td class="${pnlVal >= 0 ? "up" : "down"}">${pnlPctVal.toFixed(2)}%</td><td>${t.bars ?? ""}</td><td class="l">${esc(t.exitReason)}</td></tr>`;
+          },
         )
         .join("")}</tbody></table>`;
     $("#tCsv").onclick = () =>

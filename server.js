@@ -21,6 +21,7 @@ import { conditionFn, backtest, magnifierTf } from "./public/lib/backtest.js";
 import { quantChecks } from "./public/lib/quant.js";
 import { parseTf } from "./public/lib/series.js";
 import { relaunchForProxy, proxyNote } from "./lib/proxy.js";
+import * as pyneBridge from "./lib/pynecore-bridge.js";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, "public");
@@ -484,6 +485,41 @@ async function handle(req, res) {
       send(res, 200, { ok: true });
       setTimeout(() => process.exit(0), 100);
       return;
+    }
+    // ---------- PyneCore bridge ----------
+    if (p === "/api/pynecore/health") {
+      console.log('[PyneCore] Health check requested');
+      const hc = await pyneBridge.healthCheck();
+      return send(res, 200, hc);
+    }
+    if (p === "/api/pynecore/strategies") {
+      console.log('[PyneCore] Strategies list requested');
+      return send(res, 200, { strategies: pyneBridge.listStrategies() });
+    }
+    if (p === "/api/pynecore/strategy" && req.method === "POST") {
+      const body = await readBody(req);
+      console.log(`[PyneCore] Run strategy: ${body.strategy} on ${body.symbol} ${body.tf || '1D'}`);
+      if (!body.strategy || !body.symbol)
+        throw httpError(400, "Send { strategy, symbol, tf, limit }");
+      const tf = body.tf || "1D";
+      const limit = body.limit || 1500;
+      const { symbol, provider, candles } = await data.getCandles(body.symbol, tf, limit);
+      if (candles.length < 2) throw httpError(422, "Not enough bars to test on");
+      console.log(`[PyneCore] Fetched ${candles.length} bars from ${provider}`);
+      const r = await pyneBridge.runStrategy(body.strategy, candles, { symbol: body.symbol, tf });
+      console.log(`[PyneCore] Done: ${r.stats?.totalTrades ?? 0} trades, ${r.trades?.length ?? 0} trade records`);
+      return send(res, 200, {
+        symbol,
+        tf,
+        provider,
+        bars: candles.length,
+        from: candles[0].time,
+        to: candles.at(-1).time,
+        stats: r.stats,
+        trades: r.trades,
+        equity: r.equity,
+        _stderr: r._stderr,
+      });
     }
     // Removed: third-party connector routes (lib/ptq.js remains as dead code).
     return send(res, 404, { error: "Unknown endpoint" });

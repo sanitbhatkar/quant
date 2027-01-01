@@ -1,0 +1,31 @@
+# Ruff configuration for quant-terminal
+# Lint + format + import sorting in one tool (~1 second on this repo)
+
+target-version = "py312"
+line-length = 99
+
+[lint]
+select = [
+    "E",      # pycodestyle errors (real mistakes)
+    "F",      # Pyflakes (unused imports, undefined names)
+    "W",      # pycodestyle warnings
+    "I",      # isort (import ordering)
+    "S",      # flake8-bandit (security: hardcoded passwords, eval, etc.)
+    "B",      # flake8-bugbear (common footguns)
+    "C4",     # flake8-comprehensions
+    "SIM",    # flake8-simplify
+    "T20",    # flake8-print (accidental print/debug statements)
+]
+ignore = [
+    "E501",   # line too long — handled by formatter
+    "S101",   # assert — used in our tests
+    "B904",   # exception chaining — fine for CLI scripts
+]
+
+[lint.per-file-ignores]
+"examples/**/*.py" = ["S310", "T201"]
+"test/**/*.py" = ["S101"]
+
+[format]
+quote-style = "double"
+indent-style = "space"

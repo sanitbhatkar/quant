@@ -39,9 +39,7 @@ def call(method, path, body=None):
 
 
 def candles(symbol, tf="1D", limit=500):
-    return call(
-        "GET", f"/api/candles?symbol={urllib.parse.quote(symbol)}&tf={tf}&limit={limit}"
-    )
+    return call("GET", f"/api/candles?symbol={urllib.parse.quote(symbol)}&tf={tf}&limit={limit}")
 
 
 def backtest(symbol, strategy, tf="1D", limit=1500, quant_checks=False):

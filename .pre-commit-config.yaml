@@ -1,0 +1,47 @@
+# Pre-commit hooks for quant-terminal
+# Runs on `git commit` — catches issues before they reach CI or the agent's context.
+# Total runtime: ~1-2 seconds on this repo.
+
+default_language_version:
+  python: python3
+
+repos:
+  # --- Python: lint + format + import sort (ruff) ---
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.9.1
+    hooks:
+      - id: ruff
+        args: [--fix]
+        types_or: [python]
+        exclude: "examples/|test/"
+      - id: ruff-format
+        types_or: [python]
+        exclude: "examples/|test/"
+
+  # --- Python: security patterns (hardcoded secrets, unsafe eval, SQL injection) ---
+  - repo: https://github.com/PyCQA/bandit
+    rev: "1.8.3"
+    hooks:
+      - id: bandit
+        args: ["-c", "pyproject.toml", "--recursive", "examples/python/"]
+        additional_dependencies: [".[yaml]"]
+
+  # --- Secret detection: catches API keys, tokens, passwords in any file ---
+  - repo: https://github.com/Yelp/detect-secrets
+    rev: v1.5.0
+    hooks:
+      - id: detect-secrets
+        args: ["--baseline", ".secrets.baseline"]
+        exclude: "node_modules|package-lock.json|pnpm-lock.yaml|yarn.lock|graphify-out/|test/"
+
+  # --- YAML/JSON/TOML: syntax validation + cleanup ---
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-yaml
+      - id: check-json
+      - id: check-toml
+      - id: end-of-file-fixer
+        exclude: "graphify-out/|node_modules/"
+      - id: trailing-whitespace
+        exclude: "docs/|test/|graphify-out/|node_modules/"
