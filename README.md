@@ -175,8 +175,28 @@ cd examples/rust && cargo run --release
 - Free data: crypto is strong, US stocks are daily-first, and non-US markets depend on Yahoo.
 - No social feed, no mobile app, no cloud sync.
 
+## Architecture
+
+```
+  Browser (charts, indicators, alerts)
+       │
+  Node.js server — REST API — data/*.json
+       │                    │
+       │             Feeds: Binance, Yahoo, Nasdaq,
+       │             Coinbase, Kraken, OANDA, Alpaca,
+       │             Polygon, Deriv, MOEX
+       │
+  Python (PyneCore) — 449 Pine Script strategies
+                      351 compatible, 98 filtered
+```
+
 ## Licence and credits
 
-MIT for this project's code. The chart engine is TradingView's open-source [Lightweight Charts](https://github.com/tradingview/lightweight-charts) (Apache 2.0), and the chart keeps TradingView's attribution logo as its licence asks. Quant Terminal isn't affiliated with or endorsed by TradingView, Inc. See `NOTICE`.
+MIT for this project's code.
 
-Nothing here is financial advice.
+- **TradingView** — [Lightweight Charts](https://github.com/tradingview/lightweight-charts) (Apache 2.0) powers every chart. Thank you, TradingView.
+- **PyneCore** — [pynesys-pynecore](https://pypi.org/project/pynesys-pynecore/) runs 449 Pine Script strategies on a local machine.
+- **Data providers** — Yahoo Finance, Binance, Coinbase, Kraken, Nasdaq, OANDA, Alpaca, Polygon, Deriv, MOEX, Forex Factory.
+- **The AI pair-programmer** — built the PyneCore bridge, profiler, smoke tester and compatibility filter.
+
+Not affiliated with TradingView, Inc. See [`NOTICE`](NOTICE). Nothing here is financial advice.
