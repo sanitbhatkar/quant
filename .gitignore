@@ -1,5 +1,6 @@
 node_modules/
 .opencode/
+.data/
 data/
 *.tmp
 .DS_Store
@@ -8,7 +9,14 @@ dist/
 target/
 custom/signal-*.js
 
-# Graphify cache (keep graph.json, GRAPH_REPORT.md, graph.html for shared context)
+# PyneCore strategies: 245 MB Python venv + 921 .py files
+# Rebuild locally: see SKILL-pynecore-strategies.md
+reference/pynecore-strategies/
+pynecore-strategies/
+
+# Graphify: regenerated on every build — large JSON/HTML files
+graphify-out/graph.json
+graphify-out/graph.html
 graphify-out/cache/
 graphify-out/.graphify_*.json
 graphify-out/.graphify_*.json.sig
@@ -19,5 +27,14 @@ graphify-out/.graphify_labels.json.sig
 graphify-out/.graphify_root
 graphify-out/.graphify_analysis.json
 graphify-out/manifest.json
-pynecore-strategies/
-reference/pynecore-strategies/
+graphify-out/2027-01-01/
+graphify-out/2026-*/
+graphify-out/2025-*/
+
+# Agent scratchpad & internal docs
+.ai/
+SKILL-*.md
+
+# Unrelated research & docs
+research/nifty-options-research-audit/
+docs/install-whatsapp.md
